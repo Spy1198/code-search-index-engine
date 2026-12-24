@@ -79,20 +79,20 @@ Each number is the median of 5 runs.
 
 | | This tool | ripgrep |
 |---|---|---|
-| Build the index | 13.87 s | not needed |
-| Update the index when nothing changed | 5.63 s | not needed |
+| Build the index | 13.09 s | not needed |
+| Update the index when nothing changed | 5.05 s | not needed |
 | Index size on disk | 131.3 MB | none |
-| Load the index, on every search | 2.93 s | not needed |
+| Load the index, on every search | 2.86 s | not needed |
 | Peak memory while indexing | 1080 MB | not needed |
 | Peak memory while searching, worst query | 1009 MB | 10 MB |
 
 | Query | Our search, index already loaded | Our whole command | ripgrep whole command | Lines we find | Lines ripgrep finds |
 |---|---|---|---|---|---|
-| `queryset` | 1.98 ms | 3969 ms | 16 ms | 2226 | 4652 |
-| `get queryset` | 5.95 ms | 4236 ms | 19 ms | 358 | 360 |
-| `def save` | 8.93 ms | 4060 ms | 16 ms | 80 | 96 |
-| `HttpResponseRedirect` | 2.67 ms | 4258 ms | 23 ms | 152 | 152 |
-| `flux capacitor` | 0.01 ms | 4179 ms | 18 ms | 0 | 0 |
+| `queryset` | 1.85 ms | 3782 ms | 18 ms | 2226 | 4652 |
+| `get queryset` | 5.64 ms | 3606 ms | 16 ms | 358 | 360 |
+| `def save` | 13.77 ms | 3811 ms | 17 ms | 80 | 96 |
+| `HttpResponseRedirect` | 2.44 ms | 3600 ms | 16 ms | 152 | 152 |
+| `flux capacitor` | 0.01 ms | 3790 ms | 17 ms | 0 | 0 |
 
 What this shows:
 
@@ -130,7 +130,8 @@ python benchmark.py ../django
 - An exact match must be on one line.
 - `.gitignore` is not read, so generated text files may be indexed.
 - A changed file is missed if its size and modified time are both the same as before.
-- The benchmark covers one project on one computer.
+- The benchmark covers one project on one laptop, with other programs running, so
+  small differences between the numbers mean little.
 
 ## Tests
 

@@ -1,61 +1,44 @@
-from src.index import InvertedIndex, PostingsList
 from typing import Dict, List, Tuple
 
-class QueryEngine:
-    def __init__(self, index: InvertedIndex):
-        self.index = index
+from src.index import InvertedIndex
+from src.tokenizer import CodeTokenizer
 
-    def _get_term_locations(self, term: str) -> PostingsList:
-        return self.index.registry.get(term.lower(), {})
+
+class QueryEngine:
+    def __init__(self, index: InvertedIndex, tokenizer: CodeTokenizer):
+        self.index = index
+        self.tokenizer = tokenizer
 
     def phrase_search(self, phrase: str) -> Dict[str, List[Tuple[int, int]]]:
-        """Resolves multi-word queries verifying strict sequential token adjacency."""
-        tokens = phrase.lower().split()
-        if not tokens:
-            return {}
-        
-        candidates = self._get_term_locations(tokens[0])
-        if not candidates:
-            return {}
-            
-        final_matches = {}
+        """Finds the query words next to each other, in order, on one line.
 
-        for file_path, positions in candidates.items():
-            valid_phrase_starts = []
-            
-            for start_line, start_seq in positions:
-                is_match_broken = False
-                
-                # We want the next matching token to be either on the SAME token block 
-                # (for composite snake/camel cases) or the immediate next sequential index (+1)
-                expected_seq = start_seq
-                
-                for i in range(1, len(tokens)):
-                    next_token = tokens[i]
-                    next_token_locations = self._get_term_locations(next_token).get(file_path, [])
-                    
-                    # Verify if token matches expected positional index bounds
-                    matched_adjacency = any(
-                        l == start_line and (max(expected_seq, target_seq) - min(expected_seq, target_seq) <= 1)
-                        for l, target_seq in next_token_locations
-                    )
-                    
-                    if not matched_adjacency:
-                        is_match_broken = True
-                        break
-                    
-                    # Advance token pointer positional anchor map frame
-                    for l, target_seq in next_token_locations:
-                        if l == start_line and (max(expected_seq, target_seq) - min(expected_seq, target_seq) <= 1):
-                            expected_seq = target_seq
-                            break
-                            
-                if not is_match_broken:
-                    # Append match coordinates to line map positions
-                    if (start_line, start_seq) not in valid_phrase_starts:
-                        valid_phrase_starts.append((start_line, start_seq))
-            
-            if valid_phrase_starts:
-                final_matches[file_path] = valid_phrase_starts
+        Returns { file_path: [(line, column) where each match starts] }.
+        """
+        # Split the query exactly like the code was split
+        words = [word for word, _, _, _ in self.tokenizer.tokenize(phrase)]
+        if not words:
+            return {}
 
-        return final_matches
+        results = {}
+        for file_path in self.index.registry.get(words[0], {}):
+            matches = self._matches_in_file(words, file_path)
+            if matches:
+                results[file_path] = matches
+        return results
+
+    def _matches_in_file(self, words: List[str], file_path: str) -> List[Tuple[int, int]]:
+        # For each query word, the set of (line, position) where it appears here
+        spots_for_each_word = []
+        for word in words:
+            places = self.index.registry.get(word, {}).get(file_path, [])
+            spots_for_each_word.append({(line, position) for line, position, _ in places})
+
+        matches = []
+        for line, position, column in self.index.registry[words[0]][file_path]:
+            # Word 0 is at `position`, so word 1 must be at position + 1, and so on
+            if all(
+                (line, position + i) in spots
+                for i, spots in enumerate(spots_for_each_word)
+            ):
+                matches.append((line, column))
+        return matches

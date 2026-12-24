@@ -1,5 +1,6 @@
 import argparse
 import os
+import shlex
 import sys
 import time
 from pathlib import Path
@@ -9,7 +10,10 @@ from src.files import find_files, get_stamp, read_text
 from src.query import QueryEngine
 from src.tokenizer import CodeTokenizer
 
-HOW_TO_INDEX = "Run this first: python main.py index <folder>"
+
+def command_line(*arguments) -> str:
+    """Returns a command the user can copy, with quotes where they are needed."""
+    return "python " + shlex.join([sys.argv[0], *arguments])
 
 
 def index_command(folder: Path, index_folder: Path) -> None:
@@ -63,14 +67,26 @@ def index_command(folder: Path, index_folder: Path) -> None:
     )
 
 
-def search_command(query: str, index_folder: Path) -> None:
+def search_command(query: str, folder: Path) -> None:
     """Prints every match as file:line:column: text."""
+    if not folder.is_dir():
+        sys.exit(f"Not a folder: {folder}")
+    folder = folder.resolve()
     try:
-        saved = storage.load(index_folder)
+        saved = storage.load(folder / ".codesearch")
     except FileNotFoundError:
-        sys.exit(f"No index found in {index_folder}. {HOW_TO_INDEX}")
+        sys.exit(
+            f"No index found in {folder}\n"
+            f"If you indexed another folder, say which one:\n"
+            f"  {command_line('search', query)} --in <folder>\n"
+            f"To index this folder:\n"
+            f"  {command_line('index', str(folder))}"
+        )
     except ValueError:
-        sys.exit(f"The index in {index_folder} cannot be read. {HOW_TO_INDEX}")
+        sys.exit(
+            f"The index in {folder} cannot be read. To build it again:\n"
+            f"  {command_line('index', str(folder))}"
+        )
 
     tokenizer = CodeTokenizer()
     if not list(tokenizer.tokenize(query)):
@@ -103,21 +119,21 @@ def main(arguments=None) -> None:
     index_parser.add_argument("folder", type=Path)
     index_parser.add_argument(
         "--index-in", type=Path, metavar="FOLDER",
-        help="save the index in this folder instead of the indexed one",
+        help="save the index in this other folder, then search with --in that folder",
     )
 
     search_parser = commands.add_parser("search", help="find words that appear next to each other")
     search_parser.add_argument("query", nargs="+")
     search_parser.add_argument(
-        "--index-in", type=Path, metavar="FOLDER", default=Path("."),
-        help="folder that holds the index (default: the current folder)",
+        "--in", dest="folder", type=Path, metavar="FOLDER", default=Path("."),
+        help="the folder you indexed (default: the current folder)",
     )
 
     options = parser.parse_args(arguments)
     if options.command == "index":
         index_command(options.folder, (options.index_in or options.folder) / ".codesearch")
     else:
-        search_command(" ".join(options.query), options.index_in / ".codesearch")
+        search_command(" ".join(options.query), options.folder)
 
 
 if __name__ == "__main__":

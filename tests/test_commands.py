@@ -28,7 +28,7 @@ def index(capsys, folder):
 
 
 def search(capsys, folder, query):
-    return run(capsys, "search", query, "--index-in", folder)
+    return run(capsys, "search", query, "--in", folder)
 
 
 def test_index_then_search(project, capsys):
@@ -149,17 +149,30 @@ def test_search_says_when_a_file_changed_after_indexing(project, capsys):
 
 # --- Clear error messages ---
 
-def test_searching_before_indexing_gives_a_clear_message(project):
-    with pytest.raises(SystemExit, match="No index found.*index <folder>"):
-        main(["search", "database", "--index-in", str(project)])
+def test_searching_from_the_wrong_folder_shows_the_commands_to_run(tmp_path, monkeypatch):
+    folder = tmp_path / "my project"  # the space checks that names are quoted
+    folder.mkdir()
+    monkeypatch.chdir(folder)
+    monkeypatch.setattr("sys.argv", ["main.py"])
+    with pytest.raises(SystemExit) as error:
+        main(["search", "http", "server"])
+    message = str(error.value)
+    assert f"No index found in {folder}" in message
+    assert "python main.py search 'http server' --in <folder>" in message
+    assert f"python main.py index '{folder}'" in message
+
+
+def test_searching_in_a_missing_folder_gives_a_clear_message(project):
+    with pytest.raises(SystemExit, match="Not a folder"):
+        main(["search", "database", "--in", str(project / "missing")])
 
 
 @pytest.mark.parametrize("bad_content", ["not json", "[]", json.dumps({"version": -1})])
 def test_a_damaged_index_gives_a_clear_message_and_can_be_rebuilt(project, capsys, bad_content):
     index(capsys, project)
     (project / ".codesearch" / "index.json").write_text(bad_content)
-    with pytest.raises(SystemExit, match="cannot be read.*index <folder>"):
-        main(["search", "database", "--index-in", str(project)])
+    with pytest.raises(SystemExit, match="cannot be read(.|\n)* index "):
+        main(["search", "database", "--in", str(project)])
     assert "2 indexed" in index(capsys, project)
 
 
@@ -179,7 +192,7 @@ def test_a_reader_that_stops_early_causes_no_error(project, capsys):
     index(capsys, project)
     main_file = Path(__file__).parent.parent / "main.py"
     process = subprocess.Popen(
-        [sys.executable, main_file, "search", "word", "--index-in", project],
+        [sys.executable, main_file, "search", "word", "--in", project],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
     process.stdout.readline()

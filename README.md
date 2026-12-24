@@ -5,7 +5,8 @@ into words, so `http server` finds `HTTPServer`, `http_server` and `httpServer`.
 It shows the best matching files first.
 
 I built it to learn how search engines work. The tokenizer, the index and the
-ranking are written by hand, using only the Python standard library.
+ranking are implemented from scratch with only the Python standard library, and
+no search library. I built this version with Claude Code's help.
 
 For everyday searching, use [ripgrep](https://github.com/BurntSushi/ripgrep). It
 is much faster and uses far less memory. The benchmark below shows by how much.

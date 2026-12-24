@@ -1,4 +1,4 @@
-from typing import Dict, List, Set, Tuple
+from typing import Dict, Iterable, List, Set, Tuple
 
 # One place where a word appears: (line, position, column)
 Place = Tuple[int, int, int]
@@ -12,6 +12,12 @@ class InvertedIndex:
         self.registry: Dict[str, Dict[str, List[Place]]] = {}
         # { file_path: {words in that file} }, so remove_file knows where to look
         self.words_in_file: Dict[str, Set[str]] = {}
+
+    def add_file(self, file_path: str, words: Iterable[Tuple[str, int, int, int]]) -> None:
+        """Adds a file's words, replacing whatever was known about it before."""
+        self.remove_file(file_path)
+        for word, line, position, column in words:
+            self.add_location(word, file_path, line, position, column)
 
     def add_location(self, word: str, file_path: str, line: int, position: int, column: int) -> None:
         """Records one place where a word appears."""

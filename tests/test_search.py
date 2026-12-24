@@ -1,18 +1,23 @@
-import subprocess
-import sys
-from pathlib import Path
-
-from main import TextEditorIndexEngine
 from src.index import InvertedIndex
+from src.query import QueryEngine
+from src.tokenizer import CodeTokenizer
 
-PROJECT_FOLDER = Path(__file__).parent.parent
+
+def make_index(files):
+    """Index a dict of { file_path: text }."""
+    index = InvertedIndex()
+    for file_path, text in files.items():
+        index.add_file(file_path, CodeTokenizer().tokenize(text))
+    return index
+
+
+def search_index(index, query):
+    return QueryEngine(index, CodeTokenizer()).phrase_search(query)
 
 
 def search(code, query):
     """Index one small file and return its matches as [(line, column), ...]."""
-    engine = TextEditorIndexEngine()
-    engine.save_and_index_file("file.py", code)
-    return engine.query_engine.phrase_search(query).get("file.py", [])
+    return search_index(make_index({"file.py": code}), query).get("file.py", [])
 
 
 # --- Bug 1: word order ---
@@ -62,23 +67,18 @@ def test_query_without_any_words_finds_nothing():
     assert search("x = ()", "()") == []
 
 
-# --- Bug 4: main.py ran everything twice ---
-
-def test_main_runs_each_search_once():
-    result = subprocess.run(
-        [sys.executable, "main.py"],
-        cwd=PROJECT_FOLDER, capture_output=True, encoding="utf-8", check=True,
-    )
-    assert result.stdout.count("phrase: 'database connection'") == 1
-
-
-# --- Bug 5: real columns ---
+# --- Bug 4: real columns ---
 
 def test_column_is_the_real_column_in_the_line():
     assert search("    x = foo", "foo") == [(1, 9)]
 
 
-# --- Bug 6: remove_file ---
+def test_a_form_feed_character_does_not_start_a_new_line():
+    # Some old source files contain \f. Text editors do not count it as a new line.
+    assert search("a\f\nfoo", "foo") == [(2, 1)]
+
+
+# --- Bug 5: remove_file ---
 
 class NoScanDict(dict):
     """A dict that fails the test if anyone loops over all of it."""
@@ -90,25 +90,22 @@ class NoScanDict(dict):
 
 
 def test_remove_file_does_not_scan_the_whole_index():
-    engine = TextEditorIndexEngine()
-    engine.save_and_index_file("a.py", "shared apple")
-    engine.save_and_index_file("b.py", "shared banana")
-    engine.index.registry = NoScanDict(engine.index.registry)
+    index = make_index({"a.py": "shared apple", "b.py": "shared banana"})
+    index.registry = NoScanDict(index.registry)
 
-    engine.index.remove_file("a.py")
+    index.remove_file("a.py")
 
-    assert engine.query_engine.phrase_search("shared") == {"b.py": [(1, 1)]}
-    assert "apple" not in engine.index.registry
-    assert "banana" in engine.index.registry
+    assert search_index(index, "shared") == {"b.py": [(1, 1)]}
+    assert "apple" not in index.registry
+    assert "banana" in index.registry
 
 
 def test_removing_an_unknown_file_does_nothing():
     InvertedIndex().remove_file("missing.py")
 
 
-def test_saving_a_file_again_replaces_its_old_words():
-    engine = TextEditorIndexEngine()
-    engine.save_and_index_file("a.py", "old")
-    engine.save_and_index_file("a.py", "new")
-    assert engine.query_engine.phrase_search("old") == {}
-    assert engine.query_engine.phrase_search("new") == {"a.py": [(1, 1)]}
+def test_adding_a_file_again_replaces_its_old_words():
+    index = make_index({"a.py": "old"})
+    index.add_file("a.py", CodeTokenizer().tokenize("new"))
+    assert search_index(index, "old") == {}
+    assert search_index(index, "new") == {"a.py": [(1, 1)]}

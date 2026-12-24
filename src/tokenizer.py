@@ -20,7 +20,7 @@ class CodeTokenizer:
         line and column start at 1, like in a text editor.
         """
         position = 0
-        for line_number, line in enumerate(text.splitlines(), start=1):
+        for line_number, line in enumerate(text.split("\n"), start=1):
             for match in self.WORD_REGEX.finditer(line):
                 yield match.group().lower(), line_number, position, match.start() + 1
                 position += 1

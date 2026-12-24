@@ -6,7 +6,7 @@ from src.index import InvertedIndex
 
 # Increase this when the saved format or the tokenizer changes,
 # so that old index files are rebuilt instead of misread
-VERSION = 1
+VERSION = 2
 
 
 class SavedIndex:
@@ -27,6 +27,7 @@ def save(saved: SavedIndex, index_folder: Path) -> None:
         "version": VERSION,
         "root": saved.root,
         "stamps": saved.stamps,
+        "file_lengths": saved.index.file_lengths,
         "registry": saved.index.registry,
     })
     # Write to a second file, then swap: a crash cannot leave a half-written index
@@ -45,7 +46,9 @@ def load(index_folder: Path) -> SavedIndex:
     saved = SavedIndex(data["root"])
     saved.stamps = data["stamps"]
     saved.index.registry = data["registry"]
-    # words_in_file is not saved, because it can be worked out from the registry
+    saved.index.file_lengths = data["file_lengths"]
+    # The rest is not saved, because it can be worked out from what we have
+    saved.index.total_words = sum(saved.index.file_lengths.values())
     for word, files in saved.index.registry.items():
         for file_path in files:
             saved.index.words_in_file.setdefault(file_path, set()).add(word)

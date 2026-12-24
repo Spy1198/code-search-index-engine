@@ -12,6 +12,9 @@ class InvertedIndex:
         self.registry: Dict[str, Dict[str, List[Place]]] = {}
         # { file_path: {words in that file} }, so remove_file knows where to look
         self.words_in_file: Dict[str, Set[str]] = {}
+        # How many words each file has, and all files together, for the ranking
+        self.file_lengths: Dict[str, int] = {}
+        self.total_words = 0
 
     def add_file(self, file_path: str, words: Iterable[Tuple[str, int, int, int]]) -> None:
         """Adds a file's words, replacing whatever was known about it before."""
@@ -31,6 +34,9 @@ class InvertedIndex:
             self.words_in_file[file_path] = set()
         self.words_in_file[file_path].add(word)
 
+        self.file_lengths[file_path] = self.file_lengths.get(file_path, 0) + 1
+        self.total_words += 1
+
     def remove_file(self, file_path: str) -> None:
         """Forgets a file, looking only at the words that file contains."""
         for word in self.words_in_file.pop(file_path, set()):
@@ -38,3 +44,4 @@ class InvertedIndex:
             # If no other file uses this word, forget the word too
             if not self.registry[word]:
                 del self.registry[word]
+        self.total_words -= self.file_lengths.pop(file_path, 0)

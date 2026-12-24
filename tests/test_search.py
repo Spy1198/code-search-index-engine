@@ -12,7 +12,9 @@ def make_index(files):
 
 
 def search_index(index, query):
-    return QueryEngine(index, CodeTokenizer()).phrase_search(query)
+    """Returns { file_path: [(line, column), ...] } for the exact phrase matches."""
+    results = QueryEngine(index, CodeTokenizer()).search(query)
+    return {result.file_path: result.matches for result in results if result.is_phrase}
 
 
 def search(code, query):
